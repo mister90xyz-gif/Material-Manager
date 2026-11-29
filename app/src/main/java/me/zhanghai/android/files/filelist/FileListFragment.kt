@@ -48,6 +48,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
 import com.leinardi.android.speeddial.SpeedDialView
 import java8.nio.file.Path
@@ -71,6 +72,7 @@ import me.zhanghai.android.files.file.asMimeTypeOrNull
 import me.zhanghai.android.files.file.extension
 import me.zhanghai.android.files.file.fileProviderUri
 import me.zhanghai.android.files.file.isApk
+import me.zhanghai.android.files.file.isAudio
 import me.zhanghai.android.files.file.isImage
 import me.zhanghai.android.files.file.isMedia
 import me.zhanghai.android.files.file.isVideo
@@ -140,6 +142,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     ConfirmReplaceFileDialogFragment.Listener, OpenApkDialogFragment.Listener,
     ConfirmDeleteFilesDialogFragment.Listener, CreateArchiveDialogFragment.Listener,
     RenameFileDialogFragment.Listener, CreateFileDialogFragment.Listener,
+    CreatePlaylistDialogFragment.Listener,
     CreateDirectoryDialogFragment.Listener, NavigateToPathDialogFragment.Listener,
     NavigationFragment.Listener, ShowRequestAllFilesAccessRationaleDialogFragment.Listener,
     ShowRequestNotificationPermissionRationaleDialogFragment.Listener,
@@ -184,6 +187,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     private lateinit var layoutManager: GridLayoutManager
 
     private lateinit var adapter: FileListAdapter
+
+    private lateinit var playlistAdapter: PlaylistAdapter
+
+    private var isUpdatingMediaTabs = false
 
     private var navigateUpCallback: OnBackPressedCallback? = null
 
@@ -249,6 +256,21 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         layoutManager = GridLayoutManager(activity, 1)
         binding.recyclerView.layoutManager = layoutManager
         adapter = FileListAdapter(this)
+        playlistAdapter = PlaylistAdapter(object : PlaylistAdapter.Listener {
+            override fun openPlaylist(playlist: MediaPlaylist) {
+                viewModel.openPlaylist(playlist)
+            }
+
+            override fun playPlaylist(playlist: MediaPlaylist) {
+                this@FileListFragment.playPlaylist(playlist)
+            }
+
+            override fun deletePlaylist(playlist: MediaPlaylist) {
+                MediaPlaylists.delete(playlist)
+                viewModel.refreshPlaylists()
+                showToast(R.string.media_playlist_deleted)
+            }
+        })
         binding.recyclerView.adapter = adapter
         val fastScroller = ThemedFastScroller.create(binding.recyclerView)
         binding.recyclerView.setOnApplyWindowInsetsListener(
@@ -269,7 +291,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val viewLifecycleOwner = viewLifecycleOwner
         val navigateUpCallback = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
-                if (viewModel.mediaCategory != null) {
+                if (viewModel.openedPlaylist != null) {
+                    viewModel.closeOpenedPlaylist()
+                } else if (viewModel.mediaCategory != null) {
                     viewModel.closeMediaCategory()
                 } else {
                     viewModel.navigateUp()
@@ -284,13 +308,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         binding.mediaTabLayout.addOnTabSelectedListener(
             object : TabLayout.OnTabSelectedListener {
                 override fun onTabSelected(tab: TabLayout.Tab) {
-                    viewModel.setMediaTab(
-                        if (tab.position == MediaTab.FOLDERS.ordinal) {
-                            MediaTab.FOLDERS
-                        } else {
-                            MediaTab.FILES
-                        }
-                    )
+                    if (isUpdatingMediaTabs) {
+                        return
+                    }
+                    val mediaCategory = viewModel.mediaCategory ?: return
+                    val mediaTab = mediaCategory.tabs.getOrNull(tab.position) ?: return
+                    viewModel.setMediaTab(mediaTab)
                 }
 
                 override fun onTabUnselected(tab: TabLayout.Tab) {}
@@ -374,6 +397,18 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         viewModel.mediaCategoryLiveData.observe(viewLifecycleOwner) {
             onMediaCategoryChanged(it)
+        }
+        viewModel.mediaTabLiveData.observe(viewLifecycleOwner) {
+            updateMediaTabSelection()
+            updateMediaListMode()
+            updateNavigateUpCallbackState()
+        }
+        viewModel.openedPlaylistLiveData.observe(viewLifecycleOwner) {
+            updateMediaListMode()
+            updateNavigateUpCallbackState()
+        }
+        viewModel.playlistsLiveData.observe(viewLifecycleOwner) {
+            updatePlaylistListUi()
         }
         viewModel.viewTypeLiveData.observe(viewLifecycleOwner) { onViewTypeChanged(it) }
         // Live data only calls observeForever() on its sources when it is active, so we have to
@@ -615,6 +650,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     private fun onFileListChanged(stateful: Stateful<List<FileItem>>) {
+        if (isShowingPlaylistList()) {
+            updatePlaylistListUi()
+            return
+        }
+        binding.emptyView.setText(R.string.file_list_empty)
         val files = stateful.value
         val isSearching = viewModel.searchState.isSearching
         when {
@@ -682,6 +722,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     private fun updateSpanCount() {
+        if (isShowingPlaylistList()) {
+            layoutManager.spanCount = 1
+            return
+        }
         layoutManager.spanCount = when (viewModel.viewType) {
             FileViewType.LIST -> 1
             FileViewType.GRID -> {
@@ -747,7 +791,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     private fun refresh() {
-        viewModel.reload()
+        if (isShowingPlaylistList()) {
+            viewModel.refreshPlaylists()
+        } else {
+            viewModel.reload()
+        }
     }
 
     private fun setShowHiddenFiles(showHiddenFiles: Boolean) {
@@ -760,6 +808,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     private fun updateAdapterFileList() {
+        if (isShowingPlaylistList()) {
+            return
+        }
         var files = viewModel.fileListStateful.value ?: return
         if (!Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat) {
             files = files.filterNot { it.isHidden }
@@ -873,7 +924,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private fun onSelectedFilesChanged(files: FileItemSet) {
         updateOverlayToolbar()
-        adapter.replaceSelectedFiles(files)
+        if (binding.recyclerView.adapter === adapter) {
+            adapter.replaceSelectedFiles(files)
+        }
     }
 
     private fun updateOverlayToolbar() {
@@ -923,6 +976,16 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             menu.findItem(R.id.action_extract).isVisible = areAllFilesArchiveFiles
             val isCurrentPathReadOnly = viewModel.currentPath.fileSystem.isReadOnly
             menu.findItem(R.id.action_archive).isVisible = !isCurrentPathReadOnly
+            val mediaCategory = viewModel.mediaCategory
+            val canAddToPlaylist = mediaCategory != null && mediaCategory.supportsPlaylists &&
+                files.all { file ->
+                    !file.path.isArchivePath && when (mediaCategory) {
+                        MediaCategory.MUSIC -> file.mimeType.isAudio
+                        MediaCategory.VIDEOS -> file.mimeType.isVideo
+                        else -> false
+                    }
+                }
+            menu.findItem(R.id.action_add_to_playlist).isVisible = canAddToPlaylist
         }
         if (!overlayActionMode.isActive) {
             binding.appBarLayout.setExpanded(true)
@@ -970,6 +1033,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             }
             R.id.action_archive -> {
                 showCreateArchiveDialog(viewModel.selectedFiles)
+                true
+            }
+            R.id.action_add_to_playlist -> {
+                showAddToPlaylistDialog()
                 true
             }
             R.id.action_share -> {
@@ -1522,23 +1589,143 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val mediaTabLayout = binding.mediaTabLayout
         mediaTabLayout.isVisible = category != null
         if (category != null) {
+            // Adding the first tab automatically selects it, which must not reset the saved tab.
+            isUpdatingMediaTabs = true
             mediaTabLayout.removeAllTabs()
-            mediaTabLayout.addTab(
-                mediaTabLayout.newTab().setText(category.filesTabTitleRes)
-            )
-            mediaTabLayout.addTab(
-                mediaTabLayout.newTab().setText(R.string.media_category_folders)
-            )
-            val tabIndex = if (viewModel.mediaTab == MediaTab.FOLDERS) 1 else 0
-            mediaTabLayout.getTabAt(tabIndex)?.select()
+            for (tab in category.tabs) {
+                mediaTabLayout.addTab(
+                    mediaTabLayout.newTab().setText(category.getTabTitleRes(tab))
+                )
+            }
+            isUpdatingMediaTabs = false
+            updateMediaTabSelection()
         }
+        updateMediaListMode()
         navigationFragment.notifyCheckedChanged()
         updateNavigateUpCallbackState()
     }
 
+    private fun updateMediaTabSelection() {
+        val mediaCategory = viewModel.mediaCategory ?: return
+        val tabIndex = mediaCategory.tabs.indexOf(viewModel.mediaTab)
+        if (tabIndex == -1) {
+            return
+        }
+        val mediaTabLayout = binding.mediaTabLayout
+        if (mediaTabLayout.selectedTabPosition != tabIndex) {
+            mediaTabLayout.getTabAt(tabIndex)?.select()
+        }
+    }
+
     private fun updateNavigateUpCallbackState() {
         navigateUpCallback?.isEnabled =
-            viewModel.mediaCategory != null || viewModel.canNavigateUpBreadcrumb
+            viewModel.openedPlaylist != null || viewModel.mediaCategory != null ||
+                viewModel.canNavigateUpBreadcrumb
+    }
+
+    private fun isShowingPlaylistList(): Boolean {
+        val mediaCategory = viewModel.mediaCategory ?: return false
+        return mediaCategory.supportsPlaylists && viewModel.mediaTab == MediaTab.PLAYLIST &&
+            viewModel.openedPlaylist == null
+    }
+
+    private fun updateMediaListMode() {
+        val isShowingPlaylistList = isShowingPlaylistList()
+        val targetAdapter = if (isShowingPlaylistList) playlistAdapter else adapter
+        if (binding.recyclerView.adapter !== targetAdapter) {
+            binding.recyclerView.adapter = targetAdapter
+        }
+        updateSpanCount()
+        if (isShowingPlaylistList) {
+            viewModel.refreshPlaylists()
+            updatePlaylistListUi()
+        } else {
+            binding.emptyView.setText(R.string.file_list_empty)
+            updateAdapterFileList()
+        }
+    }
+
+    private fun updatePlaylistListUi() {
+        if (!isShowingPlaylistList()) {
+            return
+        }
+        val playlists = viewModel.playlistsLiveData.valueCompat
+        playlistAdapter.submitList(playlists)
+        binding.toolbar.subtitle = getQuantityString(
+            R.plurals.media_playlist_count_format, playlists.size, playlists.size
+        )
+        binding.progress.fadeToVisibilityUnsafe(false)
+        binding.errorText.fadeToVisibilityUnsafe(false)
+        binding.swipeRefreshLayout.isRefreshing = false
+        binding.emptyView.setText(R.string.media_playlist_empty)
+        binding.emptyView.fadeToVisibilityUnsafe(playlists.isEmpty())
+    }
+
+    private fun showAddToPlaylistDialog() {
+        val mediaCategory = viewModel.mediaCategory ?: return
+        val playlists = MediaPlaylists.load(mediaCategory)
+        if (playlists.isEmpty()) {
+            CreatePlaylistDialogFragment.show(this)
+            return
+        }
+        val items = playlists.map { it.name } + getString(R.string.media_playlist_new)
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.media_playlist_add_to)
+            .setItems(items.toTypedArray()) { _, which ->
+                val playlist = playlists.getOrNull(which)
+                if (playlist != null) {
+                    addSelectedFilesToPlaylist(playlist)
+                } else {
+                    CreatePlaylistDialogFragment.show(this)
+                }
+            }
+            .show()
+    }
+
+    private fun getSelectedMediaPathsForPlaylist(): List<Path> {
+        val mediaCategory = viewModel.mediaCategory
+        return viewModel.selectedFiles.mapNotNull { file ->
+            val path = file.path
+            val isMatching = !path.isArchivePath && when (mediaCategory) {
+                MediaCategory.MUSIC -> file.mimeType.isAudio
+                MediaCategory.VIDEOS -> file.mimeType.isVideo
+                else -> false
+            }
+            if (isMatching) path else null
+        }
+    }
+
+    private fun addSelectedFilesToPlaylist(playlist: MediaPlaylist) {
+        val paths = getSelectedMediaPathsForPlaylist()
+        if (paths.isEmpty()) {
+            return
+        }
+        MediaPlaylists.addFiles(playlist, paths)
+        viewModel.refreshPlaylists()
+        viewModel.clearSelectedFiles()
+        showToast(R.string.media_playlist_added)
+    }
+
+    override fun createPlaylist(name: String) {
+        val mediaCategory = viewModel.mediaCategory ?: return
+        val paths = getSelectedMediaPathsForPlaylist()
+        if (paths.isEmpty()) {
+            return
+        }
+        MediaPlaylists.create(name, mediaCategory, paths)
+        viewModel.refreshPlaylists()
+        viewModel.clearSelectedFiles()
+        showToast(R.string.media_playlist_added)
+    }
+
+    private fun playPlaylist(playlist: MediaPlaylist) {
+        if (playlist.paths.isEmpty()) {
+            return
+        }
+        val intent = MediaPlayerActivity.createIntent(playlist.paths.first())
+        val isVideo = playlist.paths.map { playlist.category == MediaCategory.VIDEOS }
+        MediaPlayerActivity.putExtras(intent, playlist.paths, isVideo.toBooleanArray(), 0)
+        startActivitySafe(intent)
     }
 
     override fun navigateToRoot(path: Path) {
@@ -1765,7 +1952,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val contentLayout: ViewGroup,
         val progress: ProgressBar,
         val errorText: TextView,
-        val emptyView: View,
+        val emptyView: TextView,
         val swipeRefreshLayout: SwipeRefreshLayout,
         val recyclerView: RecyclerView,
         val bottomBarLayout: ViewGroup,

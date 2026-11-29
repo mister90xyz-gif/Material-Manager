@@ -16,39 +16,58 @@ import me.zhanghai.android.files.R
  */
 enum class MediaCategory(
     @StringRes val titleRes: Int,
-    @StringRes val filesTabTitleRes: Int,
+    @StringRes val mediaTitleRes: Int,
     val collectionUri: Uri,
     val selection: String?,
-    val selectionArgs: Array<String>?
+    val selectionArgs: Array<String>?,
+    val supportsPlaylists: Boolean
 ) {
     PHOTOS(
         R.string.media_category_photos,
         R.string.media_category_photos,
         MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
         null,
-        null
+        null,
+        false
     ),
     DOCUMENTS(
         R.string.media_category_documents,
         R.string.media_category_documents,
         filesCollectionUri,
         documentSelection,
-        documentMimeTypes.toTypedArray()
+        documentMimeTypes.toTypedArray(),
+        false
     ),
     MUSIC(
         R.string.media_category_music,
-        R.string.media_category_playlist,
+        R.string.media_category_audios,
         MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
         "${MediaStore.Audio.Media.IS_MUSIC} != 0",
-        null
+        null,
+        true
     ),
     VIDEOS(
         R.string.media_category_videos,
-        R.string.media_category_playlist,
+        R.string.media_category_videos,
         MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
         null,
-        null
+        null,
+        true
     );
+
+    val tabs: List<MediaTab>
+        get() = if (supportsPlaylists) {
+            listOf(MediaTab.MEDIA, MediaTab.PLAYLIST, MediaTab.FOLDERS)
+        } else {
+            listOf(MediaTab.MEDIA, MediaTab.FOLDERS)
+        }
+
+    @StringRes
+    fun getTabTitleRes(tab: MediaTab): Int = when (tab) {
+        MediaTab.MEDIA -> mediaTitleRes
+        MediaTab.PLAYLIST -> R.string.media_category_playlist
+        MediaTab.FOLDERS -> R.string.media_category_folders
+    }
 
     companion object {
         fun forRelativePath(relativePath: String): MediaCategory? =
@@ -63,7 +82,8 @@ enum class MediaCategory(
 }
 
 enum class MediaTab {
-    FILES,
+    MEDIA,
+    PLAYLIST,
     FOLDERS
 }
 

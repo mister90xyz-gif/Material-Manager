@@ -19,6 +19,7 @@ import me.zhanghai.android.files.provider.archive.archiveRefresh
 import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.util.CloseableLiveData
 import me.zhanghai.android.files.util.Stateful
+import me.zhanghai.android.files.util.Success
 import me.zhanghai.android.files.util.valueCompat
 import java.io.Closeable
 
@@ -68,35 +69,69 @@ class FileListViewModel : ViewModel() {
     val mediaCategory: MediaCategory?
         get() = _mediaCategoryLiveData.valueCompat
 
-    private val _mediaTabLiveData = MutableLiveData(MediaTab.FILES)
+    private val _mediaTabLiveData = MutableLiveData(MediaTab.MEDIA)
     val mediaTabLiveData: LiveData<MediaTab> = _mediaTabLiveData
     val mediaTab: MediaTab
         get() = _mediaTabLiveData.valueCompat
 
+    private val _playlistsLiveData = MutableLiveData<List<MediaPlaylist>>(emptyList())
+    val playlistsLiveData: LiveData<List<MediaPlaylist>> = _playlistsLiveData
+
+    private val _openedPlaylistLiveData = MutableLiveData<MediaPlaylist?>(null)
+    val openedPlaylistLiveData: LiveData<MediaPlaylist?> = _openedPlaylistLiveData
+    val openedPlaylist: MediaPlaylist?
+        get() = _openedPlaylistLiveData.valueCompat
+
     fun openMediaCategory(category: MediaCategory) {
-        if (_mediaCategoryLiveData.valueCompat == category) {
-            return
+        val isSameCategory = _mediaCategoryLiveData.valueCompat == category
+        _mediaTabLiveData.value = MediaTab.MEDIA
+        _openedPlaylistLiveData.value = null
+        if (!isSameCategory) {
+            _mediaCategoryLiveData.value = category
         }
-        _mediaTabLiveData.value = MediaTab.FILES
-        _mediaCategoryLiveData.value = category
+        refreshPlaylists()
     }
 
     fun closeMediaCategory() {
         if (_mediaCategoryLiveData.valueCompat == null) {
             return
         }
+        _openedPlaylistLiveData.value = null
         _mediaCategoryLiveData.value = null
     }
 
     fun setMediaTab(tab: MediaTab) {
+        if (_openedPlaylistLiveData.valueCompat != null && tab != MediaTab.PLAYLIST) {
+            _openedPlaylistLiveData.value = null
+        }
         if (_mediaTabLiveData.valueCompat == tab) {
             return
         }
         _mediaTabLiveData.value = tab
     }
 
+    fun openPlaylist(playlist: MediaPlaylist) {
+        if (_openedPlaylistLiveData.valueCompat == playlist) {
+            return
+        }
+        _openedPlaylistLiveData.value = playlist
+    }
+
+    fun closeOpenedPlaylist() {
+        if (_openedPlaylistLiveData.valueCompat == null) {
+            return
+        }
+        _openedPlaylistLiveData.value = null
+    }
+
+    fun refreshPlaylists() {
+        val category = _mediaCategoryLiveData.valueCompat ?: return
+        _playlistsLiveData.value = MediaPlaylists.load(category)
+    }
+
     private val _fileListLiveData = FileListSwitchMapLiveData(
-        currentPathLiveData, _searchStateLiveData, _mediaCategoryLiveData, _mediaTabLiveData
+        currentPathLiveData, _searchStateLiveData, _mediaCategoryLiveData, _mediaTabLiveData,
+        _openedPlaylistLiveData
     )
     val fileListLiveData: LiveData<Stateful<List<FileItem>>>
         get() = _fileListLiveData
@@ -280,7 +315,8 @@ class FileListViewModel : ViewModel() {
         private val pathLiveData: LiveData<Path>,
         private val searchStateLiveData: LiveData<SearchState>,
         private val mediaCategoryLiveData: LiveData<MediaCategory?>,
-        private val mediaTabLiveData: LiveData<MediaTab>
+        private val mediaTabLiveData: LiveData<MediaTab>,
+        private val openedPlaylistLiveData: LiveData<MediaPlaylist?>
     ) : MediatorLiveData<Stateful<List<FileItem>>>(), Closeable {
         private var liveData: CloseableLiveData<Stateful<List<FileItem>>>? = null
 
@@ -289,6 +325,7 @@ class FileListViewModel : ViewModel() {
             addSource(searchStateLiveData) { updateSource() }
             addSource(mediaCategoryLiveData) { updateSource() }
             addSource(mediaTabLiveData) { updateSource() }
+            addSource(openedPlaylistLiveData) { updateSource() }
         }
 
         private fun updateSource() {
@@ -299,15 +336,26 @@ class FileListViewModel : ViewModel() {
             val path = pathLiveData.valueCompat
             val searchState = searchStateLiveData.valueCompat
             val mediaCategory = mediaCategoryLiveData.valueCompat
+            val mediaTab = mediaTabLiveData.valueCompat
+            val openedPlaylist = openedPlaylistLiveData.valueCompat
             val liveData = when {
-                mediaCategory != null -> MediaFileListLiveData(
-                    mediaCategory, mediaTabLiveData.valueCompat == MediaTab.FOLDERS
-                )
+                mediaCategory != null -> when {
+                    mediaTab == MediaTab.PLAYLIST && openedPlaylist != null ->
+                        PlaylistFileListLiveData(openedPlaylist)
+                    // The playlist list is shown by PlaylistAdapter instead.
+                    mediaTab == MediaTab.PLAYLIST -> null
+                    mediaTab == MediaTab.FOLDERS -> MediaFileListLiveData(mediaCategory, true)
+                    else -> MediaFileListLiveData(mediaCategory, false)
+                }
                 searchState.isSearching -> SearchFileListLiveData(path, searchState.query)
                 else -> FileListLiveData(path)
             }
             this.liveData = liveData
-            addSource(liveData) { value = it }
+            if (liveData != null) {
+                addSource(liveData) { value = it }
+            } else {
+                value = Success(emptyList())
+            }
         }
 
         fun reload() {

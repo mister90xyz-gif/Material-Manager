@@ -820,6 +820,23 @@
     <string name="media_category_documents">Documents</string>
     <string name="media_category_music">Music</string>
     <string name="media_category_videos">Videos</string>
+    <string name="media_category_audios">Audios</string>
     <string name="media_category_playlist">Playlist</string>
     <string name="media_category_folders">Folders</string>
+
+    <string name="media_playlist_add_to">Add to playlist</string>
+    <string name="media_playlist_new">New playlist</string>
+    <string name="media_playlist_empty">No playlists</string>
+    <string name="media_playlist_play">Play</string>
+    <string name="media_playlist_added">Added to playlist</string>
+    <string name="media_playlist_deleted">Playlist deleted</string>
+    <string name="media_playlist_name_error_empty">Playlist name cannot be empty</string>
+    <plurals name="media_playlist_item_count_format">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
+    <plurals name="media_playlist_count_format">
+        <item quantity="one">%d playlist</item>
+        <item quantity="other">%d playlists</item>
+    </plurals>
 </resources>
