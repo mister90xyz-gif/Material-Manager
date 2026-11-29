@@ -48,6 +48,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.google.android.material.tabs.TabLayout
 import com.leinardi.android.speeddial.SpeedDialView
 import java8.nio.file.Path
 import java8.nio.file.Paths
@@ -184,6 +185,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private lateinit var adapter: FileListAdapter
 
+    private var navigateUpCallback: OnBackPressedCallback? = null
+
     private val debouncedSearchRunnable = DebouncedRunnable(Handler(Looper.getMainLooper()), 1000) {
         if (!isResumed || !viewModel.isSearchViewExpanded) {
             return@DebouncedRunnable
@@ -264,17 +267,36 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
 
         val viewLifecycleOwner = viewLifecycleOwner
-        addOnBackPressedCallback(
-            object : OnBackPressedCallback(false) {
-                override fun handleOnBackPressed() {
+        val navigateUpCallback = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                if (viewModel.mediaCategory != null) {
+                    viewModel.closeMediaCategory()
+                } else {
                     viewModel.navigateUp()
                 }
             }
-                .also { callback ->
-                    viewModel.breadcrumbLiveData.observe(viewLifecycleOwner) {
-                        callback.isEnabled = viewModel.canNavigateUpBreadcrumb
-                    }
+        }
+        this.navigateUpCallback = navigateUpCallback
+        addOnBackPressedCallback(navigateUpCallback)
+        viewModel.breadcrumbLiveData.observe(viewLifecycleOwner) {
+            updateNavigateUpCallbackState()
+        }
+        binding.mediaTabLayout.addOnTabSelectedListener(
+            object : TabLayout.OnTabSelectedListener {
+                override fun onTabSelected(tab: TabLayout.Tab) {
+                    viewModel.setMediaTab(
+                        if (tab.position == MediaTab.FOLDERS.ordinal) {
+                            MediaTab.FOLDERS
+                        } else {
+                            MediaTab.FILES
+                        }
+                    )
                 }
+
+                override fun onTabUnselected(tab: TabLayout.Tab) {}
+
+                override fun onTabReselected(tab: TabLayout.Tab) {}
+            }
         )
         addOnBackPressedCallback(overlayActionMode.onBackPressedCallback)
         addOnBackPressedCallback(SpeedDialViewOnBackPressedCallback(binding.speedDialView))
@@ -349,6 +371,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         viewModel.breadcrumbLiveData.observe(viewLifecycleOwner) {
             binding.breadcrumbLayout.setData(it)
+        }
+        viewModel.mediaCategoryLiveData.observe(viewLifecycleOwner) {
+            onMediaCategoryChanged(it)
         }
         viewModel.viewTypeLiveData.observe(viewLifecycleOwner) { onViewTypeChanged(it) }
         // Live data only calls observeForever() on its sources when it is active, so we have to
@@ -769,6 +794,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     override fun navigateTo(path: Path) {
         collapseSearchView()
+        viewModel.closeMediaCategory()
         val state = layoutManager.onSaveInstanceState()
         viewModel.navigateTo(state!!, path)
     }
@@ -1483,8 +1509,41 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     override val currentPath: Path
         get() = viewModel.currentPath
 
+    override val currentMediaCategory: MediaCategory?
+        get() = viewModel.mediaCategory
+
+    override fun navigateToMediaCategory(category: MediaCategory) {
+        collapseSearchView()
+        viewModel.openMediaCategory(category)
+    }
+
+    private fun onMediaCategoryChanged(category: MediaCategory?) {
+        binding.breadcrumbLayout.isVisible = category == null
+        val mediaTabLayout = binding.mediaTabLayout
+        mediaTabLayout.isVisible = category != null
+        if (category != null) {
+            mediaTabLayout.removeAllTabs()
+            mediaTabLayout.addTab(
+                mediaTabLayout.newTab().setText(category.filesTabTitleRes)
+            )
+            mediaTabLayout.addTab(
+                mediaTabLayout.newTab().setText(R.string.media_category_folders)
+            )
+            val tabIndex = if (viewModel.mediaTab == MediaTab.FOLDERS) 1 else 0
+            mediaTabLayout.getTabAt(tabIndex)?.select()
+        }
+        navigationFragment.notifyCheckedChanged()
+        updateNavigateUpCallbackState()
+    }
+
+    private fun updateNavigateUpCallbackState() {
+        navigateUpCallback?.isEnabled =
+            viewModel.mediaCategory != null || viewModel.canNavigateUpBreadcrumb
+    }
+
     override fun navigateToRoot(path: Path) {
         collapseSearchView()
+        viewModel.closeMediaCategory()
         viewModel.resetTo(path)
     }
 
@@ -1702,6 +1761,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val toolbar: Toolbar,
         val overlayToolbar: Toolbar,
         val breadcrumbLayout: BreadcrumbLayout,
+        val mediaTabLayout: TabLayout,
         val contentLayout: ViewGroup,
         val progress: ProgressBar,
         val errorText: TextView,
@@ -1730,7 +1790,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                     bindingRoot, includeBinding.drawerLayout, includeBinding.persistentDrawerLayout,
                     includeBinding.persistentBarLayout, appBarBinding.appBarLayout,
                     appBarBinding.toolbar, appBarBinding.overlayToolbar,
-                    appBarBinding.breadcrumbLayout, contentBinding.contentLayout,
+                    appBarBinding.breadcrumbLayout, appBarBinding.mediaTabLayout,
+                    contentBinding.contentLayout,
                     contentBinding.progress, contentBinding.errorText, contentBinding.emptyView,
                     contentBinding.swipeRefreshLayout, contentBinding.recyclerView,
                     bottomBarBinding.bottomBarLayout, bottomBarBinding.bottomToolbar,

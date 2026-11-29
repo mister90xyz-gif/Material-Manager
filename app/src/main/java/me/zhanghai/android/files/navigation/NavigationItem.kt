@@ -11,6 +11,7 @@ import android.graphics.drawable.Drawable
 import androidx.annotation.DrawableRes
 import java8.nio.file.Path
 import me.zhanghai.android.files.compat.getDrawableCompat
+import me.zhanghai.android.files.filelist.MediaCategory
 
 abstract class NavigationItem {
     abstract val id: Long
@@ -32,7 +33,9 @@ abstract class NavigationItem {
 
     interface Listener {
         val currentPath: Path
+        val currentMediaCategory: MediaCategory?
         fun navigateTo(path: Path)
+        fun navigateToMediaCategory(category: MediaCategory)
         fun navigateToRoot(path: Path)
         fun launchIntent(intent: Intent)
         fun closeNavigationDrawer()

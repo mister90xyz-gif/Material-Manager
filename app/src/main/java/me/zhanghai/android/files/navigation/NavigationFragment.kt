@@ -15,6 +15,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.recyclerview.widget.LinearLayoutManager
 import java8.nio.file.Path
 import me.zhanghai.android.files.databinding.NavigationFragmentBinding
+import me.zhanghai.android.files.filelist.MediaCategory
 import me.zhanghai.android.files.util.startActivitySafe
 
 class NavigationFragment : Fragment(), NavigationItem.Listener {
@@ -60,8 +61,15 @@ class NavigationFragment : Fragment(), NavigationItem.Listener {
     override val currentPath: Path
         get() = listener.currentPath
 
+    override val currentMediaCategory: MediaCategory?
+        get() = listener.currentMediaCategory
+
     override fun navigateTo(path: Path) {
         listener.navigateTo(path)
+    }
+
+    override fun navigateToMediaCategory(category: MediaCategory) {
+        listener.navigateToMediaCategory(category)
     }
 
     override fun navigateToRoot(path: Path) {
@@ -76,9 +84,15 @@ class NavigationFragment : Fragment(), NavigationItem.Listener {
         listener.closeNavigationDrawer()
     }
 
+    fun notifyCheckedChanged() {
+        adapter.notifyCheckedChanged()
+    }
+
     interface Listener {
         val currentPath: Path
+        val currentMediaCategory: MediaCategory?
         fun navigateTo(path: Path)
+        fun navigateToMediaCategory(category: MediaCategory)
         fun navigateToRoot(path: Path)
         fun navigateToDefaultRoot()
         fun observeCurrentPath(owner: LifecycleOwner, observer: (Path) -> Unit)

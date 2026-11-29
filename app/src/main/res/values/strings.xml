@@ -683,7 +683,7 @@
     <string name="navigation_standard_directory_dcim">DCIM</string>
     <string name="navigation_standard_directory_documents">Documents</string>
     <string name="navigation_standard_directory_downloads">Downloads</string>
-    <string name="navigation_standard_directory_movies">Movies</string>
+    <string name="navigation_standard_directory_movies">Videos</string>
     <string name="navigation_standard_directory_music">Music</string>
     <string name="navigation_standard_directory_notifications">Notifications</string>
     <string name="navigation_standard_directory_pictures">Pictures</string>
@@ -815,4 +815,11 @@
 
     <string name="shortcut_downloads_title" translatable="false">@string/navigation_standard_directory_downloads</string>
     <string name="shortcut_ftp_server_title" translatable="false">@string/ftp_server_title</string>
+
+    <string name="media_category_photos">Photos</string>
+    <string name="media_category_documents">Documents</string>
+    <string name="media_category_music">Music</string>
+    <string name="media_category_videos">Videos</string>
+    <string name="media_category_playlist">Playlist</string>
+    <string name="media_category_folders">Folders</string>
 </resources>

@@ -46,6 +46,8 @@ class FileListViewModel : ViewModel() {
         get() = _searchStateLiveData.valueCompat
 
     fun search(query: String) {
+        // Searching is only supported for directories, not for media categories.
+        closeMediaCategory()
         val searchState = _searchStateLiveData.valueCompat
         if (searchState.isSearching && searchState.query == query) {
             return
@@ -61,8 +63,41 @@ class FileListViewModel : ViewModel() {
         _searchStateLiveData.value = SearchState(false, "")
     }
 
-    private val _fileListLiveData =
-        FileListSwitchMapLiveData(currentPathLiveData, _searchStateLiveData)
+    private val _mediaCategoryLiveData = MutableLiveData<MediaCategory?>(null)
+    val mediaCategoryLiveData: LiveData<MediaCategory?> = _mediaCategoryLiveData
+    val mediaCategory: MediaCategory?
+        get() = _mediaCategoryLiveData.valueCompat
+
+    private val _mediaTabLiveData = MutableLiveData(MediaTab.FILES)
+    val mediaTabLiveData: LiveData<MediaTab> = _mediaTabLiveData
+    val mediaTab: MediaTab
+        get() = _mediaTabLiveData.valueCompat
+
+    fun openMediaCategory(category: MediaCategory) {
+        if (_mediaCategoryLiveData.valueCompat == category) {
+            return
+        }
+        _mediaTabLiveData.value = MediaTab.FILES
+        _mediaCategoryLiveData.value = category
+    }
+
+    fun closeMediaCategory() {
+        if (_mediaCategoryLiveData.valueCompat == null) {
+            return
+        }
+        _mediaCategoryLiveData.value = null
+    }
+
+    fun setMediaTab(tab: MediaTab) {
+        if (_mediaTabLiveData.valueCompat == tab) {
+            return
+        }
+        _mediaTabLiveData.value = tab
+    }
+
+    private val _fileListLiveData = FileListSwitchMapLiveData(
+        currentPathLiveData, _searchStateLiveData, _mediaCategoryLiveData, _mediaTabLiveData
+    )
     val fileListLiveData: LiveData<Stateful<List<FileItem>>>
         get() = _fileListLiveData
     val fileListStateful: Stateful<List<FileItem>>
@@ -243,13 +278,17 @@ class FileListViewModel : ViewModel() {
 
     private class FileListSwitchMapLiveData(
         private val pathLiveData: LiveData<Path>,
-        private val searchStateLiveData: LiveData<SearchState>
+        private val searchStateLiveData: LiveData<SearchState>,
+        private val mediaCategoryLiveData: LiveData<MediaCategory?>,
+        private val mediaTabLiveData: LiveData<MediaTab>
     ) : MediatorLiveData<Stateful<List<FileItem>>>(), Closeable {
         private var liveData: CloseableLiveData<Stateful<List<FileItem>>>? = null
 
         init {
             addSource(pathLiveData) { updateSource() }
             addSource(searchStateLiveData) { updateSource() }
+            addSource(mediaCategoryLiveData) { updateSource() }
+            addSource(mediaTabLiveData) { updateSource() }
         }
 
         private fun updateSource() {
@@ -259,10 +298,13 @@ class FileListViewModel : ViewModel() {
             }
             val path = pathLiveData.valueCompat
             val searchState = searchStateLiveData.valueCompat
-            val liveData = if (searchState.isSearching) {
-                SearchFileListLiveData(path, searchState.query)
-            } else {
-                FileListLiveData(path)
+            val mediaCategory = mediaCategoryLiveData.valueCompat
+            val liveData = when {
+                mediaCategory != null -> MediaFileListLiveData(
+                    mediaCategory, mediaTabLiveData.valueCompat == MediaTab.FOLDERS
+                )
+                searchState.isSearching -> SearchFileListLiveData(path, searchState.query)
+                else -> FileListLiveData(path)
             }
             this.liveData = liveData
             addSource(liveData) { value = it }
@@ -271,6 +313,7 @@ class FileListViewModel : ViewModel() {
         fun reload() {
             when (val liveData = liveData) {
                 is FileListLiveData -> liveData.loadValue()
+                is MediaFileListLiveData -> liveData.loadValue()
                 is SearchFileListLiveData -> liveData.loadValue()
             }
         }

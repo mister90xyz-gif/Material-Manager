@@ -22,6 +22,7 @@ import me.zhanghai.android.files.compat.isPrimaryCompat
 import me.zhanghai.android.files.compat.pathCompat
 import me.zhanghai.android.files.file.JavaFile
 import me.zhanghai.android.files.file.asFileSize
+import me.zhanghai.android.files.filelist.MediaCategory
 import me.zhanghai.android.files.ftpserver.FtpServerActivity
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.settings.SettingsActivity
@@ -70,9 +71,9 @@ private val storageItems: List<NavigationItem>
         }
 
 private abstract class PathItem(val path: Path) : NavigationItem() {
-    override fun isChecked(listener: Listener): Boolean = listener.currentPath == path
+    open override fun isChecked(listener: Listener): Boolean = listener.currentPath == path
 
-    override fun onClick(listener: Listener) {
+    open override fun onClick(listener: Listener) {
         if (this is NavigationRoot) {
             listener.navigateToRoot(path)
         } else {
@@ -214,6 +215,9 @@ private class StandardDirectoryItem(
         require(standardDirectory.isEnabled)
     }
 
+    private val mediaCategory =
+        MediaCategory.forRelativePath(standardDirectory.relativePath)
+
     override val id: Long
         get() = standardDirectory.id
 
@@ -222,6 +226,22 @@ private class StandardDirectoryItem(
         get() = standardDirectory.iconRes
 
     override fun getTitle(context: Context): String = standardDirectory.getTitle(context)
+
+    override fun isChecked(listener: Listener): Boolean =
+        if (mediaCategory != null) {
+            listener.currentMediaCategory == mediaCategory
+        } else {
+            super.isChecked(listener)
+        }
+
+    override fun onClick(listener: Listener) {
+        if (mediaCategory != null) {
+            listener.navigateToMediaCategory(mediaCategory)
+            listener.closeNavigationDrawer()
+        } else {
+            super.onClick(listener)
+        }
+    }
 
     override fun onLongClick(listener: Listener): Boolean {
         listener.launchIntent(StandardDirectoryListActivity::class.createIntent())
@@ -276,7 +296,7 @@ private val DEFAULT_STANDARD_DIRECTORIES = listOf(
     ),
     StandardDirectory(
         R.drawable.document_icon_white_24dp, R.string.navigation_standard_directory_documents,
-        Environment.DIRECTORY_DOCUMENTS, false),
+        Environment.DIRECTORY_DOCUMENTS, true),
     StandardDirectory(
         R.drawable.download_icon_white_24dp, R.string.navigation_standard_directory_downloads,
         Environment.DIRECTORY_DOWNLOADS, true
