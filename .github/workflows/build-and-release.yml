@@ -1,0 +1,95 @@
+name: Android Build & Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Decode keystore and write signing properties
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
+          printf "storeFile=release.keystore\nstorePassword=$KEYSTORE_PASSWORD\nkeyAlias=$KEY_ALIAS\nkeyPassword=$KEY_PASSWORD\n" > signing.properties
+
+      - name: Build release APK
+        run: |
+          ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Prepare GitHub Release assets
+        id: assets
+        run: |
+          APP_NAME="MaterialManager"
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${{ steps.properties.outputs.version }}"
+          if [ -z "$VERSION" ]; then
+            VERSION="$TAG_VERSION"
+          fi
+          OUT_DIR="build-artifacts"
+          SRC_DIR="app/build/outputs/apk/release"
+          mkdir -p "$OUT_DIR"
+
+          rename_apk() {
+            local src="$1"
+            local arch="$2"
+            if [ ! -f "$src" ]; then
+              echo "APK not found at $src" >&2
+              exit 1
+            fi
+            local out="$OUT_DIR/${APP_NAME}-v${VERSION}-${arch}.apk"
+            cp "$src" "$out"
+            echo "Prepared $out"
+          }
+
+          rename_apk "$SRC_DIR/app-arm64-v8a-release.apk" "arm64-v8a"
+          rename_apk "$SRC_DIR/app-armeabi-v7a-release.apk" "armeabi-v7a"
+          rename_apk "$SRC_DIR/app-universal-release.apk" "universal"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build-artifacts/*.apk
+          generate_release_notes: true
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-apk
+          path: build-artifacts/*.apk
+          retention-days: 30

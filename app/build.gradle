@@ -37,6 +37,8 @@ android {
         targetSdk 36
         versionCode 40
         versionName '1.7.5'
+        // For GitHub Release asset filenames via the workflow.
+        project.ext.set('releaseVersionName', versionName)
         resValue 'string', 'app_version', versionName + ' (' + versionCode + ')'
         buildConfigField 'String', 'FILE_PROVIDIER_AUTHORITY', 'APPLICATION_ID + ".file_provider"'
         resValue 'string', 'app_provider_authority', applicationId + '.app_provider'
@@ -46,6 +48,14 @@ android {
             // package the ABIs that are actually used. Add 'x86' and/or 'x86_64' back when building
             // for an emulator.
             abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
+        splits {
+            abi {
+                enable true
+                reset false
+                include 'arm64-v8a', 'armeabi-v7a'
+                universalApk true
+            }
         }
         externalNativeBuild {
             cmake {
