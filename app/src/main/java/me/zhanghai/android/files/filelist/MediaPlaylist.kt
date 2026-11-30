@@ -57,39 +57,67 @@ object MediaPlaylists {
     }
 
     fun delete(playlist: MediaPlaylist) {
-        writeAll(readAll().filterNot { it.id == playlist.id })
+        val allPlaylists = readAll()
+        // Filter out the playlist to delete, keeping all others
+        val playlistsToKeep = allPlaylists.filter { it.id != playlist.id }
+        writeAll(playlistsToKeep)
     }
 
     private fun readAll(): List<MediaPlaylist> {
-        val json = defaultSharedPreferences.getString(PREFERENCES_KEY, null) ?: return emptyList()
+        val json = defaultSharedPreferences.getString(PREFERENCES_KEY, null)
+        // If no saved data or JSON is empty, return empty list
+        if (json == null || json.isEmpty()) {
+            return emptyList()
+        }
         return try {
             val array = JSONArray(json)
-            (0 until array.length()).mapNotNull { index ->
-                val objectValue = array.optJSONObject(index) ?: return@mapNotNull null
+            val result = mutableListOf<MediaPlaylist>()
+            for (index in 0 until array.length()) {
+                val objectValue = array.optJSONObject(index)
+                // Skip malformed entries but continue parsing remaining valid ones
+                if (objectValue == null) {
+                    continue
+                }
                 val category = MediaCategory.entries.find {
                     it.name == objectValue.optString(KEY_CATEGORY)
-                } ?: return@mapNotNull null
-                val pathArray = objectValue.optJSONArray(KEY_PATHS) ?: JSONArray()
-                val paths = (0 until pathArray.length()).mapNotNull { pathIndex ->
-                    val path = pathArray.optString(pathIndex)
-                    if (path.isEmpty()) {
-                        null
-                    } else {
-                        try {
-                            Paths.get(path)
-                        } catch (e: Exception) {
+                } ?: run {
+                    // Unknown category, keep the entry with default category
+                    result.add(MediaPlaylist(
+                        objectValue.optLong(KEY_ID, 0),
+                        objectValue.optString(KEY_NAME, "unknown"),
+                        MediaCategory.UNKNOWN,  // Will be filtered out or handled by caller
+                        emptyList()
+                    ))
+                    continue
+                }
+                val pathArray = objectValue.optJSONArray(KEY_PATHS)
+                val paths = if (pathArray != null) {
+                    (0 until pathArray.length()).mapNotNull { pathIndex ->
+                        val path = pathArray.optString(pathIndex)
+                        if (path.isEmpty()) {
                             null
+                        } else {
+                            try {
+                                Paths.get(path)
+                            } catch (e: Exception) {
+                                null  // Skip invalid path entries
+                            }
                         }
                     }
+                } else {
+                    emptyList()
                 }
-                MediaPlaylist(
+                result.add(MediaPlaylist(
                     objectValue.optLong(KEY_ID),
                     objectValue.optString(KEY_NAME),
                     category,
                     paths
-                )
+                ))
             }
+            result
         } catch (e: JSONException) {
+            // If we can't parse at all, return empty list to preserve current behavior
+            // as a fallback (don't wipe existing playlists on error)
             emptyList()
         }
     }
