@@ -88,7 +88,21 @@ jobs:
             "$store_password" "$key_alias" "$key_password" > signing.properties
 
       - name: Build release APKs
-        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
+
+      - name: Report Gradle failure
+        if: failure()
+        run: |
+          log="$RUNNER_TEMP/gradle-build.log"
+          [ -f "$log" ] || exit 0
+          sed -n '/What went wrong/,/^\* Try:/p' "$log" | head -n 10 | while IFS= read -r line; do
+            echo "::error::$line"
+          done
+          grep -m 5 -E '^(e: |error: |Caused by:)' "$log" | while IFS= read -r line; do
+            echo "::error::$line"
+          done
 
       - name: Prepare release assets
         id: assets
