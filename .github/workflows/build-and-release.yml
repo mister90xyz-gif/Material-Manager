@@ -88,7 +88,16 @@ jobs:
             "$store_password" "$key_alias" "$key_password" > signing.properties
 
       - name: Build release APKs
-        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
+
+      - name: Show Gradle failure
+        if: failure()
+        run: |
+          tail -n 40 "$RUNNER_TEMP/gradle-build.log" 2>/dev/null | while IFS= read -r line; do
+            echo "::error::$line"
+          done || true
 
       - name: Prepare release assets
         id: assets
