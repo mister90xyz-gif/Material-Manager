@@ -5,15 +5,15 @@
 
 package me.zhanghai.android.files.filelist
 
-import android.app.AlertDialog
+import android.content.Context
 import android.view.ViewGroup
 import androidx.appcompat.widget.PopupMenu
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.databinding.PlaylistItemListBinding
 import me.zhanghai.android.files.util.getQuantityString
 import me.zhanghai.android.files.util.layoutInflater
-import me.zhanghai.android.files.util.show
 
 class PlaylistAdapter(
     private val listener: Listener
@@ -43,11 +43,7 @@ class PlaylistAdapter(
                             true
                         }
                         R.id.action_delete -> {
-                            // Show confirmation dialog before deleting
-                            ConfirmDeletePlaylistDialogFragment.show(
-                                holder.binding.menuButton.context,
-                                playlist
-                            )
+                            showDeleteConfirmation(holder.binding.root.context, playlist)
                             true
                         }
                         else -> false
@@ -56,7 +52,8 @@ class PlaylistAdapter(
             }
         holder.binding.menuButton.setOnClickListener { holder.popupMenu.show() }
         holder.binding.itemLayout.setOnClickListener {
-            val playlist = playlists.getOrNull(holder.bindingAdapterPosition) ?: return@setOnClickListener
+            val playlist = playlists.getOrNull(holder.bindingAdapterPosition)
+                ?: return@setOnClickListener
             listener.openPlaylist(playlist)
         }
         return holder
@@ -78,6 +75,21 @@ class PlaylistAdapter(
         )
     }
 
+    private fun showDeleteConfirmation(context: Context, playlist: MediaPlaylist) {
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.media_playlist_delete_confirmation_title)
+            .setMessage(
+                context.getString(
+                    R.string.media_playlist_delete_confirmation_message, playlist.name
+                )
+            )
+            .setPositiveButton(R.string.media_playlist_delete_confirmation_ok) { _, _ ->
+                listener.deletePlaylist(playlist)
+            }
+            .setNegativeButton(R.string.media_playlist_delete_confirmation_cancel, null)
+            .show()
+    }
+
     class ViewHolder(val binding: PlaylistItemListBinding) : RecyclerView.ViewHolder(binding.root) {
         lateinit var popupMenu: PopupMenu
     }
@@ -87,50 +99,4 @@ class PlaylistAdapter(
         fun playPlaylist(playlist: MediaPlaylist)
         fun deletePlaylist(playlist: MediaPlaylist)
     }
-}
-
-/**
- * Dialog fragment for confirming playlist deletion. */
-class ConfirmDeletePlaylistDialogFragment : androidx.fragment.app.DialogFragment {
-    private val playlist: MediaPlaylist
-
-    companion object {
-        fun show(context: Context, playlist: MediaPlaylist) {
-            val fragment = ConfirmDeletePlaylistDialogFragment().apply {
-                this.playlist = playlist
-            }
-            fragment.show(
-                ((context as? Activity)?.fragmentManager ?: androidx.fragment.app.FragmentContainerContext.get(context)).defaultBackStackEntryAsFragment()
-            )
-        }
-
-        /**
-         * Called by the dialog when the user confirms deletion.
-         */
-        fun onDeleteConfirmed() {
-        }
-    }
-
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        return AlertDialog.Builder(requireContext())
-            .setTitle(R.string.media_playlist_delete_confirmation_title)
-            .setMessage(
-                getString(
-                    R.string.media_playlist_delete_confirmation_message, playlist.name
-                )
-            )
-            .setPositiveButton(R.string.media_playlist_delete_confirmation_ok) { _, _ ->
-                ConfirmDeletePlaylistDialogFragment.onDeleteConfirmed()
-            }
-            .setNegativeButton(R.string.media_playlist_delete_confirmation_cancel) { _, _ ->
-                // User cancelled, do nothing
-            }
-            .create()
-    }
-}
-
-/**
- * Interface for the dialog listener. */
-interface ConfirmDeletePlaylistDialogListener {
-    fun onDeleteConfirmed()
 }

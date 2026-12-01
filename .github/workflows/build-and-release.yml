@@ -97,10 +97,10 @@ jobs:
         run: |
           log="$RUNNER_TEMP/gradle-build.log"
           [ -f "$log" ] || exit 0
-          sed -n '/What went wrong/,/^\* Try:/p' "$log" | head -n 10 | while IFS= read -r line; do
+          sed -n '/What went wrong/,/^\* Try:/p' "$log" | head -n 12 | while IFS= read -r line; do
             echo "::error::$line"
           done
-          grep -m 5 -E '^(e: |error: |Caused by:)' "$log" | while IFS= read -r line; do
+          grep -E '^e: ' "$log" | head -n 25 | while IFS= read -r line; do
             echo "::error::$line"
           done
 
