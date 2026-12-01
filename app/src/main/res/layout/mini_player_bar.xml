@@ -87,7 +87,7 @@
             android:id="@+id/close_button"
             android:layout_width="32dp"
             android:layout_height="32dp"
-            android:layoutMarginTop="8dp"
+            android:layout_marginTop="8dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:scaleType="center"
             android:src="@drawable/close_icon_white_24dp"
