@@ -17,7 +17,6 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Rect
-import android.graphics.SurfaceView
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -28,6 +27,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.PixelCopy
+import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
