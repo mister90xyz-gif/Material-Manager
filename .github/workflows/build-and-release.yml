@@ -64,7 +64,7 @@ jobs:
           set -euo pipefail
           if [ -n "${KEYSTORE_BASE64:-}" ]; then
             echo "Using the keystore from the KEYSTORE_BASE64 secret."
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > release.keystore
             store_password="${KEYSTORE_PASSWORD:?KEYSTORE_PASSWORD secret is required when KEYSTORE_BASE64 is set}"
             key_alias="${KEY_ALIAS:?KEY_ALIAS secret is required when KEYSTORE_BASE64 is set}"
             key_password="${KEY_PASSWORD:-$store_password}"
@@ -74,7 +74,7 @@ jobs:
             key_alias="${KEY_ALIAS:-materialmanager}"
             key_password="${KEY_PASSWORD:-$store_password}"
             keytool -genkeypair -noprompt \
-              -keystore app/release.keystore \
+              -keystore release.keystore \
               -storetype JKS \
               -storepass "$store_password" \
               -keypass "$key_password" \

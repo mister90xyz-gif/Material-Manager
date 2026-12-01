@@ -983,4 +983,6 @@
     <string name="media_playlist_delete_confirmation_message">Are you sure you want to delete the playlist “%1$s”?</string>
     <string name="media_playlist_delete_confirmation_ok">Delete</string>
     <string name="media_playlist_delete_confirmation_cancel">Cancel</string>
+    <string name="mini_player_artwork">Artwork</string>
+    <string name="media_player_close">Close</string>
 </resources>
