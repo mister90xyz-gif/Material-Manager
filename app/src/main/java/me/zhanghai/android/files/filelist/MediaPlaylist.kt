@@ -80,16 +80,7 @@ object MediaPlaylists {
                 }
                 val category = MediaCategory.entries.find {
                     it.name == objectValue.optString(KEY_CATEGORY)
-                } ?: run {
-                    // Unknown category, keep the entry with default category
-                    result.add(MediaPlaylist(
-                        objectValue.optLong(KEY_ID, 0),
-                        objectValue.optString(KEY_NAME, "unknown"),
-                        MediaCategory.UNKNOWN,  // Will be filtered out or handled by caller
-                        emptyList()
-                    ))
-                    continue
-                }
+                } ?: continue  // Skip entries whose category no longer exists
                 val pathArray = objectValue.optJSONArray(KEY_PATHS)
                 val paths = if (pathArray != null) {
                     (0 until pathArray.length()).mapNotNull { pathIndex ->
