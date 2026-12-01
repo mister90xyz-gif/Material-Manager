@@ -43,4 +43,8 @@
     <color name="file_icon_red">#EA4335</color>
     <color name="file_icon_deep_red">#DB4437</color>
     <color name="file_icon_yellow">#F4B400</color>
+    <color name="media_player_text_secondary">#B3FFFFFF</color>
+    <color name="media_player_waveform_played">#FFFFFFFF</color>
+    <color name="media_player_waveform_unplayed">#4DFFFFFF</color>
+    <color name="media_player_play_button">#FFFFFFFF</color>
 </resources>
